@@ -18411,13 +18411,21 @@ export function createTypeChecker(host: TypeCheckerHost): TypeChecker {
             type;
     }
 
+    function isNumberLiteralZero(type: Type): boolean {
+        return (type.flags & TypeFlags.NumberLiteral) !== 0 && (type as NumberLiteralType).value === 0;
+    }
+
     // Currently the only 2-type intrinsics are Calculation types (i.e. numeric)
     function getIntrinsicMappingType2(symbol: Symbol, type1: Type, type2: Type): Type {
+        const kind = intrinsicTypeKinds.get(symbol.escapedName as string);
+        if (kind === IntrinsicTypeKind.Mul && (isNumberLiteralZero(type1) || isNumberLiteralZero(type2))) {
+            return getNumberLiteralType(0);
+        }
         return type1.flags & (TypeFlags.Union | TypeFlags.Never) ? mapType(type1, t => getIntrinsicMappingType2(symbol, t, type2)) :
             isGenericIndexType(type1) || isGenericIndexType(type2) ? getCalculationTypeForGenericType(symbol, [type1, type2]) :
             type2.flags & (TypeFlags.Union | TypeFlags.Never) ? mapType(type2, t => getIntrinsicMappingType2(symbol, type1, t)) :
             // handle division by zero
-            intrinsicTypeKinds.get(symbol.escapedName as string) === IntrinsicTypeKind.Div && type2.flags & TypeFlags.NumberLiteral && (type2 as NumberLiteralType).value === 0 ? neverType :
+            kind === IntrinsicTypeKind.Div && type2.flags & TypeFlags.NumberLiteral && (type2 as NumberLiteralType).value === 0 ? neverType :
             type1.flags & TypeFlags.NumberLiteral ?
             type2.flags & TypeFlags.NumberLiteral ? getNumberLiteralType(applyNumericBinary(symbol, (type1 as NumberLiteralType).value, (type2 as NumberLiteralType).value)) :
                 type2 :
